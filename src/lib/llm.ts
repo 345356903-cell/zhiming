@@ -14,9 +14,39 @@ function resetZAI(): void {
   zaiInitPromise = null;
 }
 
+/**
+ * Detect "pending state" / PreconditionFailed errors from z-ai-web-dev-sdk.
+ *
+ * SDK throws: new Error(`API request failed with status 412: {"Code":"PreconditionFailed","Message":"function is pending state..."}`)
+ * So we check e.message (contains the full string), e.Code, e.Message (PascalCase),
+ * and also the stringified error for any edge cases.
+ */
 function isPendingError(e: any): boolean {
-  const msg = e?.message || String(e);
-  return msg.includes('pending') || msg.includes('PreconditionFailed');
+  // Check e.message (standard Error, contains full SDK error string)
+  const msg = e?.message || '';
+  if (msg.includes('PreconditionFailed') || msg.includes('pending state')) return true;
+
+  // Check PascalCase properties (raw SDK error object)
+  const code = e?.Code || e?.code || '';
+  const message = e?.Message || e?.message || '';
+  if (code === 'PreconditionFailed' || message.includes('pending')) return true;
+
+  // Check stringified error as last resort
+  const str = String(e);
+  if (str.includes('PreconditionFailed') || str.includes('pending state')) return true;
+
+  return false;
+}
+
+/**
+ * Check if a ZAI API response body contains an error (even with HTTP 200).
+ * The cloud function may return 200 with an error body in some cases.
+ */
+function isResponseError(response: any): boolean {
+  if (!response || typeof response !== 'object') return false;
+  const code = response.Code || response.code || '';
+  const message = response.Message || response.message || '';
+  return code === 'PreconditionFailed' || message.includes('pending state');
 }
 
 async function getZAI(): Promise<ZAI> {
@@ -67,13 +97,19 @@ async function callZAIWithRetry(
         messages,
         thinking: { type: 'disabled' },
       });
+
+      // Check if the response itself is an error object (cloud function may return 200 with error body)
+      if (isResponseError(response)) {
+        const pendingErr = new Error(`PreconditionFailed in response: ${JSON.stringify(response)}`);
+        throw pendingErr;
+      }
+
       return response;
     } catch (e: any) {
       lastError = e;
       if (isPendingError(e) && attempt < maxRetries) {
         const delay = backoffDelays[Math.min(attempt, backoffDelays.length - 1)];
         console.warn(`ZAI call pending (attempt ${attempt + 1}/${maxRetries + 1}), resetting instance, retrying in ${delay}ms...`);
-        // Reset ZAI instance — the cloud function may have restarted
         resetZAI();
         await new Promise(r => setTimeout(r, delay));
       } else {

@@ -465,3 +465,30 @@ Stage Summary:
 - All API endpoints tested and working
 - Lint passes with zero errors
 - Ready for production deployment
+
+---
+Task ID: 3
+Agent: main
+Task: Fix PreconditionFailed bug — comprehensive detection of SDK error formats
+
+Work Log:
+- Analyzed z-ai-web-dev-sdk source code (dist/index.js) to understand exact error format
+- Found SDK throws: `new Error("API request failed with status 412: {\"Code\":\"PreconditionFailed\",\"Message\":\"function is pending state...\"}")`
+- Root cause: isPendingError() now checks ALL possible error formats:
+  1. e.message (standard Error, contains full SDK error string with PreconditionFailed and pending state)
+  2. e.Code / e.code (PascalCase and camelCase for raw SDK error objects)
+  3. e.Message / e.message (PascalCase and camelCase for raw SDK error objects)
+  4. String(e) as last resort for any edge cases
+- Added isResponseError() to detect if ZAI API returns 200 with error body (cloud function may do this)
+- callZAIWithRetry now checks response body for errors before returning
+- Updated both API route catch blocks (evaluate, generate) with comprehensive error detection
+- Added global-error.tsx to catch any uncaught errors and show friendly Chinese UI
+- Added maxDuration: 60 to next.config.ts for API route timeout (cold start retries need time)
+- Verified all error detection paths work correctly with node test
+- Lint passes, dev server healthy
+
+Stage Summary:
+- isPendingError now detects SDK errors in ALL formats (Error.message, PascalCase, camelCase, stringified)
+- isResponseError catches 200-with-error-body edge case
+- Global error boundary added for uncaught errors
+- API route max duration set to 60s for cold start retries

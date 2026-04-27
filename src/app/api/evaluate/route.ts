@@ -80,8 +80,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, data: result });
   } catch (error: any) {
     console.error('Evaluate API error:', error);
-    const msg = error?.message || String(error);
-    const isPending = msg.includes('pending') || msg.includes('PreconditionFailed');
+    // Comprehensive detection: check error.message, error.Code, error.Message, stringified
+    const errStr = error?.message || error?.Message || error?.Code || String(error);
+    const isPending = errStr.includes('PreconditionFailed') || errStr.includes('pending state') || errStr.includes('pending');
     return NextResponse.json(
       { error: isPending ? 'Service is warming up, please try again shortly' : 'Evaluation service error, please try again' },
       { status: isPending ? 503 : 500 }
