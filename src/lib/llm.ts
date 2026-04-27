@@ -1,14 +1,60 @@
 import ZAI from 'z-ai-web-dev-sdk';
 import { calculateDeterministicScores, buildBaziContext, type WuxingElement } from './bazi-score';
 
-// Create a singleton ZAI instance
+// Create a singleton ZAI instance with retry for "pending state" errors
 let zaiInstance: ZAI | null = null;
 
-async function getZAI(): Promise<ZAI> {
+async function getZAI(retries = 3, delayMs = 2000): Promise<ZAI> {
   if (!zaiInstance) {
-    zaiInstance = await ZAI.create();
+    for (let attempt = 1; attempt <= retries; attempt++) {
+      try {
+        zaiInstance = await ZAI.create();
+        break;
+      } catch (e: any) {
+        const msg = e?.message || String(e);
+        if ((msg.includes('pending') || msg.includes('PreconditionFailed')) && attempt < retries) {
+          console.warn(`ZAI.create() pending (attempt ${attempt}/${retries}), retrying in ${delayMs}ms...`);
+          await new Promise(r => setTimeout(r, delayMs));
+        } else {
+          throw e;
+        }
+      }
+    }
   }
-  return zaiInstance;
+  return zaiInstance!;
+}
+
+/**
+ * Call ZAI chat completions with retry for "pending state" errors
+ */
+async function callZAIWithRetry(
+  messages: Array<{ role: string; content: string }>,
+  retries = 3,
+  delayMs = 2000
+): Promise<any> {
+  let lastError: any;
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      const zai = await getZAI();
+      const response = await zai.chat.completions.create({
+        messages,
+        thinking: { type: 'disabled' },
+      });
+      return response;
+    } catch (e: any) {
+      lastError = e;
+      const msg = e?.message || String(e);
+      if ((msg.includes('pending') || msg.includes('PreconditionFailed')) && attempt < retries) {
+        console.warn(`ZAI call pending (attempt ${attempt}/${retries}), retrying in ${delayMs}ms...`);
+        // Reset instance so next attempt re-initializes
+        zaiInstance = null;
+        await new Promise(r => setTimeout(r, delayMs));
+      } else {
+        throw e;
+      }
+    }
+  }
+  throw lastError;
 }
 
 // Interface for evaluation results
@@ -464,8 +510,6 @@ export async function evaluateName(params: {
   platform?: string;
   lang?: string;
 }): Promise<NameEvaluationResult> {
-  const zai = await getZAI();
-
   const isEn = params.lang === 'en';
 
   // Calculate deterministic scores from algorithm
@@ -511,13 +555,10 @@ export async function evaluateName(params: {
         .replace('{overallScore}', String(detScores.overallScore));
 
   try {
-    const response = await zai.chat.completions.create({
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      thinking: { type: 'disabled' },
-    });
+    const response = await callZAIWithRetry([
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ]);
 
     const content =
       response?.choices?.[0]?.message?.content || response?.content || '';
@@ -595,8 +636,6 @@ export async function generateNames(params: {
   lockedWords?: string;
   lang?: string;
 }): Promise<NameGenerationResult> {
-  const zai = await getZAI();
-
   const isEn = params.lang === 'en';
 
   // Build bazi context
@@ -624,13 +663,10 @@ export async function generateNames(params: {
     : GEN_USER_PROMPT_ZH.replace('{userInfo}', userInfoStr);
 
   try {
-    const response = await zai.chat.completions.create({
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      thinking: { type: 'disabled' },
-    });
+    const response = await callZAIWithRetry([
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ]);
 
     const content =
       response?.choices?.[0]?.message?.content || response?.content || '';

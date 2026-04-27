@@ -381,3 +381,27 @@ Stage Summary:
 - All UI elements uniformly shrunk ~20% from v1.1.2 sizes
 - Score ring: 108→88px, score font: 48→38px, cards/spacing/fonts all reduced proportionally
 - Cleaner, tighter visual hierarchy while maintaining Apple design language
+
+---
+Task ID: v1.1.3-bugfix
+Agent: main
+Task: Fix "function is pending state" PreconditionFailed error from z-ai-web-dev-sdk
+
+Work Log:
+- Diagnosed root cause: z-ai-web-dev-sdk cloud function not yet initialized when first called
+- Added getZAI() retry logic: 3 attempts with 2s delay for "pending"/"PreconditionFailed" errors
+- Created callZAIWithRetry() wrapper: retries ZAI chat.completions.create calls with auto-reset of instance on pending errors
+- Replaced direct zai.chat.completions.create calls in evaluateName() and generateNames() with callZAIWithRetry()
+- Removed unused `const zai = await getZAI()` from both functions
+- Updated evaluate/route.ts and generate/route.ts: catch "pending" errors and return 503 (Service Unavailable) with friendly message
+- Added serviceError state to Home component
+- Updated handleEvaluate and handleGenerate: show "服务正在启动，请稍后重试" on non-ok responses
+- Added serviceRetry i18n key: zh="服务正在启动，请稍后重试", en="Service is warming up, please try again shortly"
+- Added service error toast UI below submit button with animated ⚠️ message
+- All lint checks pass
+
+Stage Summary:
+- ZAI SDK now retries up to 3 times with 2s delays on "pending state" errors
+- API routes return 503 for pending errors instead of 500
+- Frontend shows user-friendly "service warming up" message instead of silently returning home
+- Robust error handling chain: SDK retry → API 503 → Frontend toast

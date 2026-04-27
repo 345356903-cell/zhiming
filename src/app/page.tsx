@@ -252,6 +252,7 @@ export default function Home() {
   const [lockedWords, setLockedWords] = useState('')
   const [nameError, setNameError] = useState('')
   const [styleError, setStyleError] = useState('')
+  const [serviceError, setServiceError] = useState('')
 
   const { baziData, loading: baziLoading, calculate: calculateBazi, reset: resetBazi } = useBazi()
 
@@ -342,7 +343,7 @@ export default function Home() {
 
   const handleEvaluate = async () => {
     if (!nameInput.trim()) { setNameError(t('onlineNameRequired', lang)); return }
-    setNameError('')
+    setNameError(''); setServiceError('')
     setIsLoading(true); setView('evaluating')
     try {
       const res = await fetch('/api/evaluate', {
@@ -351,16 +352,19 @@ export default function Home() {
         body: JSON.stringify({ name: nameInput.trim(), birthDate, bazi: baziData?.baziBrief || '', birthPlace, platform, fingerprint, lang }),
       })
       if (res.status === 429) { setShowPaywall(true); setView('home'); return }
+      if (!res.ok) {
+        setServiceError(t('serviceRetry', lang)); setView('home'); return
+      }
       const data = await res.json()
       setEvalResult(data.data || data)
       setView('eval-result')
-    } catch { setView('home') }
+    } catch { setServiceError(t('serviceRetry', lang)); setView('home') }
     finally { setIsLoading(false); fetchUsage() }
   }
 
   const handleGenerate = async () => {
     if (!specialRequirements.trim()) { setStyleError(t('styleRequired', lang)); return }
-    setStyleError('')
+    setStyleError(''); setServiceError('')
     setIsLoading(true); setView('generating')
     try {
       const res = await fetch('/api/generate', {
@@ -369,10 +373,13 @@ export default function Home() {
         body: JSON.stringify({ bazi: baziData?.baziBrief || '', birthPlace, platform, requirements: specialRequirements, lockedWords, fingerprint, lang }),
       })
       if (res.status === 429) { setShowPaywall(true); setView('home'); return }
+      if (!res.ok) {
+        setServiceError(t('serviceRetry', lang)); setView('home'); return
+      }
       const data = await res.json()
       setGenResult(data.data || data)
       setView('gen-result')
-    } catch { setView('home') }
+    } catch { setServiceError(t('serviceRetry', lang)); setView('home') }
     finally { setIsLoading(false); fetchUsage() }
   }
 
@@ -850,6 +857,18 @@ export default function Home() {
                           }
                         </span>
                       </Button>
+
+                      {/* Service error toast */}
+                      {serviceError && (
+                        <motion.div
+                          initial={{ opacity: 0, y: -6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className="text-center text-[12px] font-medium pt-1"
+                          style={{ color: C.accent }}
+                        >
+                          ⚠️ {serviceError}
+                        </motion.div>
+                      )}
 
                       {/* Usage indicator — Apple subtle caption style */}
                       <div className="space-y-2 pt-1">

@@ -167,11 +167,13 @@ export async function POST(request: NextRequest) {
       success: true,
       data: result,
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('Evaluate API error:', error);
+    const msg = error?.message || String(error);
+    const isPending = msg.includes('pending') || msg.includes('PreconditionFailed');
     return NextResponse.json(
-      { error: 'Evaluation service error, please try again' },
-      { status: 500 }
+      { error: isPending ? 'Service is warming up, please try again shortly' : 'Evaluation service error, please try again' },
+      { status: isPending ? 503 : 500 }
     );
   }
 }

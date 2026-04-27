@@ -37,6 +37,7 @@ export const translations = {
   lockWordsHint: { zh: '必须包含', en: 'must include' },
   lockWordsPlaceholder: { zh: '如：必须含"月"', en: 'e.g. must have "moon"' },
   styleRequired: { zh: '请填写风格要求', en: 'Style is required' },
+  serviceRetry: { zh: '服务正在启动，请稍后重试', en: 'Service is warming up, please try again shortly' },
 
   // Submit
   analyzeVibe: { zh: '算一卦', en: 'Divine' },
