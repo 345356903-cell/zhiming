@@ -420,7 +420,7 @@ export default function Home() {
       >
         <div className="max-w-[480px] mx-auto px-6 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <Image src="/logo-v11.png" alt="M" width={30} height={30} className="rounded-[8px]" priority />
+            <Image src="/logo-v8.png" alt="M" width={30} height={30} className="rounded-[8px]" priority />
             <span className="font-semibold text-[15px] tracking-tight" style={{ color: C.text1 }}>
               {t('appName', lang)}
             </span>
@@ -904,7 +904,7 @@ export default function Home() {
                       transition={{ duration: 1.2, repeat: Infinity, ease: 'linear' }}
                     />
                     <div className="absolute inset-0 flex items-center justify-center">
-                      <Image src="/logo-v11.png" alt="M" width={22} height={22} className="rounded-[6px] opacity-50" />
+                      <Image src="/logo-v8.png" alt="M" width={22} height={22} className="rounded-[6px] opacity-50" />
                     </div>
                   </div>
                   <div className="text-center">
@@ -1036,7 +1036,7 @@ export default function Home() {
           style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
         >
           <div className="flex items-center gap-2">
-            <Image src="/logo-v11.png" alt="" width={10} height={10} className="rounded-[3px] opacity-25" />
+            <Image src="/logo-v8.png" alt="" width={10} height={10} className="rounded-[3px] opacity-25" />
             <span className="text-[11px] font-light" style={{ color: C.text3 }}>{t('entertainmentOnly', lang)}</span>
           </div>
           <p className="text-[10px] font-light" style={{ color: `${C.text3}66` }}>{t('aiPowered', lang)}</p>
@@ -1259,19 +1259,19 @@ function FortuneCard({ emoji, title, content, highlight, lang, C }: {
         }}
       >
         {/* Card header (v1.1.2 compact) */}
-        <div className="px-4 pt-3.5 pb-1 flex items-center gap-2">
-          <span className="text-[15px]">{emoji}</span>
+        <div className="px-3 pt-2.5 pb-0.5 flex items-center gap-1.5">
+          <span className="text-[13px]">{emoji}</span>
           <h3
-            className="text-[11px] font-semibold tracking-[0.04em]"
+            className="text-[10px] font-semibold tracking-[0.04em]"
             style={{ color: highlight ? C.accent : C.text2 }}
           >
             {title}
           </h3>
         </div>
         {/* Content (v1.1.2 compact) */}
-        <div className="px-4 pb-3.5">
+        <div className="px-3 pb-2.5">
           <div
-            className="text-[13px] leading-[1.75] prose prose-invert prose-sm max-w-none prose-p:my-1 prose-p:leading-relaxed font-light"
+            className="text-[12px] leading-[1.75] prose prose-invert prose-sm max-w-none prose-p:my-1 prose-p:leading-relaxed font-light"
             style={{ color: `${C.text1}CC` }}
           >
             <ReactMarkdown>{content}</ReactMarkdown>
@@ -1305,25 +1305,25 @@ function EvalResultCard({ result, lang, C }: { result: any; lang: Lang; C: Theme
   // Score color gradient based on value
   const scoreColor = score >= 75 ? C.accent : score >= 55 ? '#D4A84A' : score >= 35 ? '#A0784A' : '#8A5A4A'
 
-  // Ring dimensions
-  const RING_SIZE = 108
-  const RING_RADIUS = 48
+  // Ring dimensions (v1.1.3 compact)
+  const RING_SIZE = 88
+  const RING_RADIUS = 38
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
   return (
     <div className="space-y-3">
       {/* ══ Score Header — Apple Ring Chart (v1.1.2 compact) ══ */}
       <div
-        className="relative rounded-[20px] overflow-hidden"
+        className="relative rounded-[16px] overflow-hidden"
         style={{ background: C.card, boxShadow: C.shadowMd }}
       >
-        <div className="relative pt-6 pb-4 text-center">
+        <div className="relative pt-4 pb-3 text-center">
           {/* Label */}
           <motion.p
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1, duration: 0.5, ease: EASE_OUT }}
-            className="text-[10px] font-semibold tracking-[0.18em] uppercase mb-2.5"
+            className="text-[9px] font-semibold tracking-[0.18em] uppercase mb-1.5"
             style={{ color: C.text3 }}
           >
             {t('fortuneCard', lang)}
@@ -1350,7 +1350,7 @@ function EvalResultCard({ result, lang, C }: { result: any; lang: Lang; C: Theme
                 r={RING_RADIUS}
                 fill="none"
                 stroke={C.separator}
-                strokeWidth="3"
+                strokeWidth="2.5"
                 opacity="0.4"
               />
               {/* Progress ring */}
@@ -1360,7 +1360,7 @@ function EvalResultCard({ result, lang, C }: { result: any; lang: Lang; C: Theme
                 r={RING_RADIUS}
                 fill="none"
                 stroke={scoreColor}
-                strokeWidth="3"
+                strokeWidth="2.5"
                 strokeLinecap="round"
                 strokeDasharray={RING_CIRCUMFERENCE}
                 strokeDashoffset={RING_CIRCUMFERENCE * (1 - score / 100)}
@@ -1372,7 +1372,7 @@ function EvalResultCard({ result, lang, C }: { result: any; lang: Lang; C: Theme
             </svg>
             {/* Score number */}
             <motion.span
-              className="text-[48px] font-bold tabular-nums relative z-10"
+              className="text-[38px] font-bold tabular-nums relative z-10"
               style={{ color: C.text1, letterSpacing: '-0.03em' }}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1384,7 +1384,7 @@ function EvalResultCard({ result, lang, C }: { result: any; lang: Lang; C: Theme
 
           {/* Sub label */}
           <p
-            className="text-[8px] tracking-[0.22em] font-medium mt-1.5 uppercase"
+            className="text-[7px] tracking-[0.22em] font-medium mt-1 uppercase"
             style={{ color: C.text3 }}
           >
             {t('overall', lang)}
@@ -1395,17 +1395,17 @@ function EvalResultCard({ result, lang, C }: { result: any; lang: Lang; C: Theme
             initial={{ opacity: 0, scale: 0.85 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ delay: 0.7, type: 'spring', stiffness: 220, damping: 22 }}
-            className="mt-3 flex flex-col items-center gap-1.5"
+            className="mt-2 flex flex-col items-center gap-1"
           >
             <span
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[12px] font-semibold tracking-[0.02em]"
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-semibold tracking-[0.02em]"
               style={{ background: C.accentDim, color: C.accent }}
             >
               {verdict}
             </span>
             {/* Deterministic badge */}
             <span
-              className="text-[8px] font-medium tracking-[0.04em]"
+              className="text-[7px] font-medium tracking-[0.04em]"
               style={{ color: C.text3 }}
             >
               🔒 {t('deterministicNote', lang)}
@@ -1420,7 +1420,7 @@ function EvalResultCard({ result, lang, C }: { result: any; lang: Lang; C: Theme
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.8, duration: 0.5, ease: EASE_OUT }}
-          className="relative px-5 py-4 text-center rounded-[16px]"
+          className="relative px-4 py-3 text-center rounded-[14px]"
           style={{ background: C.card, boxShadow: C.shadow }}
         >
           <span
@@ -1430,7 +1430,7 @@ function EvalResultCard({ result, lang, C }: { result: any; lang: Lang; C: Theme
             &ldquo;
           </span>
           <p
-            className="text-[14px] leading-[1.75] font-light"
+            className="text-[13px] leading-[1.75] font-light"
             style={{ color: `${C.text1}AA` }}
           >
             {result.summary}
@@ -1449,20 +1449,20 @@ function EvalResultCard({ result, lang, C }: { result: any; lang: Lang; C: Theme
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.9, duration: 0.5, ease: EASE_OUT }}
-        className="rounded-[16px] p-4"
+        className="rounded-[14px] p-3"
         style={{ background: C.card, boxShadow: C.shadow }}
       >
         {metrics.map((m, i) => (
-          <div key={m.label} className={i < metrics.length - 1 ? 'mb-3.5' : ''}>
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="flex items-center gap-2">
-                <span className="text-[13px]">{m.emoji}</span>
-                <span className="text-[12px] font-medium" style={{ color: C.text2 }}>{m.label}</span>
+          <div key={m.label} className={i < metrics.length - 1 ? 'mb-2.5' : ''}>
+            <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px]">{m.emoji}</span>
+                <span className="text-[11px] font-medium" style={{ color: C.text2 }}>{m.label}</span>
               </div>
-              <span className="text-[13px] font-semibold tabular-nums" style={{ color: C.text1 }}>{m.value}</span>
+              <span className="text-[12px] font-semibold tabular-nums" style={{ color: C.text1 }}>{m.value}</span>
             </div>
             <div
-              className="h-[3px] w-full overflow-hidden rounded-full"
+              className="h-[2.5px] w-full overflow-hidden rounded-full"
               style={{ background: C.cardElevated }}
             >
               <motion.div
@@ -1548,7 +1548,7 @@ function GenResultCard({ result, onNameSelect, lang, C }: { result: any; onNameS
                   className="cursor-pointer"
                 >
                   <Card
-                    className="rounded-[16px] transition-all duration-200 overflow-hidden"
+                    className="rounded-[14px] transition-all duration-200 overflow-hidden"
                     style={{
                       background: C.card,
                       border: 'none',
@@ -1557,27 +1557,27 @@ function GenResultCard({ result, onNameSelect, lang, C }: { result: any; onNameS
                         : C.shadow,
                     }}
                   >
-                    <CardContent className="p-4">
-                      <div className="flex items-center gap-3">
-                        {/* Rank badge (v1.1.2 compact) */}
+                    <CardContent className="p-3">
+                      <div className="flex items-center gap-2.5">
+                        {/* Rank badge (v1.1.3 compact) */}
                         <div
-                          className="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0"
+                          className="w-8 h-8 rounded-[8px] flex items-center justify-center shrink-0"
                           style={{ background: C.accentDim }}
                         >
                           {rankEmoji
-                            ? <span className="text-[13px]">{rankEmoji}</span>
-                            : <span className="font-bold text-[11px]" style={{ color: `${C.accent}80` }}>{rank}</span>
+                            ? <span className="text-[12px]">{rankEmoji}</span>
+                            : <span className="font-bold text-[10px]" style={{ color: `${C.accent}80` }}>{rank}</span>
                           }
                         </div>
                         {/* Name + Reason */}
                         <div className="flex-1 min-w-0">
-                          <p className="font-semibold text-[15px]" style={{ color: C.text1 }}>{nameItem.name}</p>
-                          <p className="text-[11px] mt-0.5 line-clamp-2 font-light" style={{ color: C.text3, lineHeight: 1.5 }}>{nameItem.reason}</p>
+                          <p className="font-semibold text-[14px]" style={{ color: C.text1 }}>{nameItem.name}</p>
+                          <p className="text-[10px] mt-0.5 line-clamp-2 font-light" style={{ color: C.text3, lineHeight: 1.5 }}>{nameItem.reason}</p>
                         </div>
                         {/* Score + Style */}
                         <div className="flex flex-col items-end gap-1 shrink-0">
                           <Badge
-                            className="border-0 text-[10px] font-bold rounded-[7px] px-2 py-0.5"
+                            className="border-0 text-[9px] font-bold rounded-[6px] px-1.5 py-0.5"
                             style={{
                               background: nameItem.score >= 80 ? `${C.accent}18` : C.accentDim,
                               color: nameItem.score >= 80 ? C.accent : `${C.accent}88`,
@@ -1585,14 +1585,14 @@ function GenResultCard({ result, onNameSelect, lang, C }: { result: any; onNameS
                           >
                             {nameItem.score}{t('score', lang)}
                           </Badge>
-                          <span className="text-[9px] font-medium" style={{ color: C.text3 }}>{nameItem.style}</span>
+                          <span className="text-[8px] font-medium" style={{ color: C.text3 }}>{nameItem.style}</span>
                         </div>
                       </div>
                       {isConfirming && (
                         <motion.div
                           initial={{ opacity: 0, height: 0 }}
                           animate={{ opacity: 1, height: 'auto' }}
-                          className="mt-2.5 text-center text-[12px] font-medium"
+                          className="mt-2 text-center text-[11px] font-medium"
                           style={{ color: C.accent }}
                         >
                           {t('confirmSelect', lang)}

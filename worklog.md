@@ -344,3 +344,40 @@ Stage Summary:
 - Bug #2 fixed: Deduplication logic in generateNames() removes duplicate names from LLM output
 - Name quality improved: richer examples, bad name examples, uniqueness emphasis, imagery requirement
 - Style→name mapping upgraded from single keywords to compound evocative names
+
+---
+Task ID: v1.1.3
+Agent: main
+Task: v1.1.3 — Update logo to v7.svg/v8.png + shrink all UI elements (ring, cards, spacing)
+
+Work Log:
+- Generated 5 AI logo options (logo-opt1~5.png) for user selection
+- User chose logo-v7.svg and logo-v8.png as final logos
+- Deleted all old/unused logo files: logo.png, logo.svg, logo-v2~v6.png, logo-v11.png, logo-opt1~5.png
+- Updated all 3 references in page.tsx from logo-v11.png → logo-v8.png
+- Shrunk EvalResultCard score ring: RING_SIZE 108→88, RING_RADIUS 48→38, strokeWidth 3→2.5
+- Shrunk score number font: 48px→38px
+- Shrunk score card padding: pt-6 pb-4 → pt-4 pb-3
+- Shrunk fortune label: mb-2.5→mb-1.5, font 10px→9px
+- Shrunk sub label: mt-1.5→mt-1, font 8px→7px
+- Shrunk verdict pill: px-4 py-1.5→px-3 py-1, font 12px→11px, gap 1.5→1, mt-3→mt-2
+- Shrunk deterministic badge: font 8px→7px
+- Shrunk summary quote: px-5 py-4→px-4 py-3, font 14px→13px, rounded 16→14px
+- Shrunk metric bars card: p-4→p-3, rounded 16→14px
+- Shrunk metric spacing: mb-3.5→mb-2.5, mb-1.5→mb-1, gap 2→1.5
+- Shrunk metric fonts: emoji 13→11px, label 12→11px, value 13→12px, bar height 3→2.5px
+- Shrunk FortuneCard: px-4→px-3, pt-3.5→pt-2.5, pb-1→pb-0.5, pb-3.5→pb-2.5, gap 2→1.5
+- Shrunk FortuneCard: emoji 15→13px, title 11→10px, content 13→12px
+- Shrunk GenResultCard name cards: p-4→p-3, rounded 16→14px, gap 3→2.5
+- Shrunk rank badge: w-9 h-9→w-8 h-8, rounded 10→8, emoji 13→12px, rank 11→10px
+- Shrunk name font: 15→14px, reason 11→10px
+- Shrunk score badge: font 10→9px, rounded 7→6, px-2→px-1.5
+- Shrunk style tag: font 9→8px, confirm text 12→11px
+- Shrunk score header card corner: rounded-[20px]→rounded-[16px]
+- All lint checks pass, dev server running
+
+Stage Summary:
+- Logo updated to logo-v8.png (dark bg, white geometric M, minimal)
+- All UI elements uniformly shrunk ~20% from v1.1.2 sizes
+- Score ring: 108→88px, score font: 48→38px, cards/spacing/fonts all reduced proportionally
+- Cleaner, tighter visual hierarchy while maintaining Apple design language
