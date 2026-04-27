@@ -1,4 +1,3 @@
-import ZAI from 'z-ai-web-dev-sdk';
 import { calculateDeterministicScores, buildBaziContext, type WuxingElement } from './bazi-score';
 
 // ─── ZAI SDK Instance Management ──────────────────────────────────────
@@ -9,12 +8,20 @@ import { calculateDeterministicScores, buildBaziContext, type WuxingElement } fr
 // PreconditionFailed error persist indefinitely. Instead, keep the
 // same instance and just wait + retry the API call.
 
-let zaiInstance: ZAI | null = null;
-let zaiInitPromise: Promise<ZAI> | null = null;
+// Lazy-loaded ZAI SDK — reduces cold start time by not importing z-ai-web-dev-sdk
+// at module level. The SDK is only loaded when the first API call is made.
+let zaiInstance: any = null;
+let zaiInitPromise: Promise<any> | null = null;
 
 function resetZAI(): void {
   zaiInstance = null;
   zaiInitPromise = null;
+}
+
+/** Dynamically import the ZAI SDK to reduce cold start time */
+async function getZAISdk(): Promise<any> {
+  const mod = await import('z-ai-web-dev-sdk');
+  return mod.default;
 }
 
 /**
@@ -56,11 +63,12 @@ function isResponseError(response: any): boolean {
   return code === 'PreconditionFailed' || code === '412' || message.includes('pending state');
 }
 
-async function getZAI(): Promise<ZAI> {
+async function getZAI(): Promise<any> {
   if (zaiInstance) return zaiInstance;
   if (zaiInitPromise) return zaiInitPromise;
 
   zaiInitPromise = (async () => {
+    const ZAI = await getZAISdk();
     for (let attempt = 1; attempt <= 5; attempt++) {
       try {
         const instance = await ZAI.create();
@@ -71,7 +79,6 @@ async function getZAI(): Promise<ZAI> {
           const delay = 3000 * attempt;
           console.warn(`ZAI.create() pending (attempt ${attempt}/5), retrying in ${delay}ms...`);
           await new Promise(r => setTimeout(r, delay));
-          // Don't reset — just retry ZAI.create() within this loop
         } else {
           resetZAI();
           throw e;

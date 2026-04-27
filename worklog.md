@@ -523,3 +523,27 @@ Stage Summary:
 - Warmup pre-heating: /api/warmup endpoint called on page load
 - User sees: warmup banner → countdown → auto-retry → results
 - This should definitively fix the PreconditionFailed error in production
+
+---
+Task ID: v1.1.6
+Agent: main
+Task: Fix persistent PreconditionFailed — root cause analysis shows error comes from z.ai cloud function platform, not our code
+
+Work Log:
+- KEY INSIGHT: The PreconditionFailed JSON error is returned by the z.ai cloud function PLATFORM itself during cold start, BEFORE our Next.js code runs. Our backend retry logic is useless because our code never executes during this phase.
+- Fixed DATABASE_URL: changed from absolute path `file:/home/z/my-project/db/custom.db` to relative path `file:./db/custom.db` — the absolute path doesn't exist on the deployment platform, which could cause API crashes after the function starts
+- Added ensureDB() function to db.ts for lazy database initialization with auto-migration
+- Changed db.ts logging: only log queries in development, errors in production
+- LAZY LOADED z-ai-web-dev-sdk: replaced `import ZAI from 'z-ai-web-dev-sdk'` (static import at module level) with `await import('z-ai-web-dev-sdk')` (dynamic import inside getZAISdk()) — this significantly reduces cold start time by not loading the SDK until the first API call
+- Changed ZAI type from `ZAI` to `any` to work with dynamic imports
+- Added Next.js middleware (src/middleware.ts) — runs on all routes, adds X-App-Version header
+- Rewrote global-error.tsx: now auto-retries after 10 seconds with countdown, shows friendly Chinese message for PreconditionFailed errors
+- Added error.tsx: route-level error boundary with auto-retry for pending state errors (8s delay)
+- All lint checks pass, all APIs tested successfully
+
+Stage Summary:
+- ROOT CAUSE: PreconditionFailed comes from z.ai cloud function platform during cold start, NOT from our ZAI SDK calls
+- DATABASE_URL fixed: absolute → relative path for deployment platform compatibility
+- ZAI SDK lazy loaded: reduces cold start time significantly
+- Error boundaries: global-error.tsx and error.tsx auto-retry with countdown
+- Cold start is normal — the app works after the function starts (usually 10-30 seconds)
