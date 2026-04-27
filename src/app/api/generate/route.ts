@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { generateNames } from '@/lib/llm';
+import { generateNames, warmUpZAI } from '@/lib/llm';
 
 const FREE_LIMIT_PER_DAY = 5;
 const SHARE_BONUS = 2;
 const MAX_SHARE_BONUS = 10;
 const STREAK_BONUS_MAX = 5;
+
+// Fire-and-forget warm-up on module load
+warmUpZAI().catch(() => {});
 
 function getTodayStr(): string {
   const now = new Date();

@@ -3,37 +3,60 @@ import { calculateDeterministicScores, buildBaziContext, type WuxingElement } fr
 
 // Create a singleton ZAI instance with retry for "pending state" errors
 let zaiInstance: ZAI | null = null;
+let zaiInitPromise: Promise<ZAI> | null = null;
 
-async function getZAI(retries = 3, delayMs = 2000): Promise<ZAI> {
-  if (!zaiInstance) {
-    for (let attempt = 1; attempt <= retries; attempt++) {
+async function getZAI(): Promise<ZAI> {
+  if (zaiInstance) return zaiInstance;
+  // Deduplicate concurrent init calls
+  if (zaiInitPromise) return zaiInitPromise;
+
+  zaiInitPromise = (async () => {
+    for (let attempt = 1; attempt <= 5; attempt++) {
       try {
-        zaiInstance = await ZAI.create();
-        break;
+        const instance = await ZAI.create();
+        zaiInstance = instance;
+        return instance;
       } catch (e: any) {
         const msg = e?.message || String(e);
-        if ((msg.includes('pending') || msg.includes('PreconditionFailed')) && attempt < retries) {
-          console.warn(`ZAI.create() pending (attempt ${attempt}/${retries}), retrying in ${delayMs}ms...`);
-          await new Promise(r => setTimeout(r, delayMs));
+        const isPending = msg.includes('pending') || msg.includes('PreconditionFailed');
+        if (isPending && attempt < 5) {
+          const delay = 2000 * attempt; // 2s, 4s, 6s, 8s
+          console.warn(`ZAI.create() pending (attempt ${attempt}/5), retrying in ${delay}ms...`);
+          await new Promise(r => setTimeout(r, delay));
         } else {
+          zaiInitPromise = null; // Allow retry on next call
           throw e;
         }
       }
     }
-  }
-  return zaiInstance!;
+    zaiInitPromise = null;
+    throw new Error('ZAI.create() failed after 5 attempts');
+  })();
+
+  return zaiInitPromise;
 }
 
 /**
- * Call ZAI chat completions with retry for "pending state" errors
+ * Check if error is a "pending state" / PreconditionFailed error from z-ai SDK
+ */
+function isPendingError(e: any): boolean {
+  const msg = e?.message || String(e);
+  return msg.includes('pending') || msg.includes('PreconditionFailed');
+}
+
+/**
+ * Call ZAI chat completions with aggressive retry for "pending state" errors.
+ * Cloud function cold starts can take 10-30s, so we use exponential backoff:
+ * attempt 1 → wait 3s, attempt 2 → wait 6s, attempt 3 → wait 10s, attempt 4 → wait 15s
  */
 async function callZAIWithRetry(
   messages: Array<{ role: string; content: string }>,
-  retries = 3,
-  delayMs = 2000
+  maxRetries = 5
 ): Promise<any> {
+  const backoffDelays = [3000, 6000, 10000, 15000]; // delays between retries
   let lastError: any;
-  for (let attempt = 1; attempt <= retries; attempt++) {
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       const zai = await getZAI();
       const response = await zai.chat.completions.create({
@@ -43,18 +66,36 @@ async function callZAIWithRetry(
       return response;
     } catch (e: any) {
       lastError = e;
-      const msg = e?.message || String(e);
-      if ((msg.includes('pending') || msg.includes('PreconditionFailed')) && attempt < retries) {
-        console.warn(`ZAI call pending (attempt ${attempt}/${retries}), retrying in ${delayMs}ms...`);
-        // Reset instance so next attempt re-initializes
-        zaiInstance = null;
-        await new Promise(r => setTimeout(r, delayMs));
+      if (isPendingError(e) && attempt < maxRetries) {
+        const delay = backoffDelays[Math.min(attempt, backoffDelays.length - 1)];
+        console.warn(`ZAI call pending (attempt ${attempt + 1}/${maxRetries + 1}), retrying in ${delay}ms...`);
+        await new Promise(r => setTimeout(r, delay));
+        // Don't reset zaiInstance — the instance is valid, the cloud function just isn't ready
       } else {
         throw e;
       }
     }
   }
   throw lastError;
+}
+
+/**
+ * Pre-warm the ZAI instance on server startup.
+ * Call this early so the cloud function starts initializing.
+ */
+let warmedUp = false;
+export async function warmUpZAI(): Promise<void> {
+  if (warmedUp) return;
+  warmedUp = true;
+  try {
+    await getZAI();
+    console.log('ZAI SDK warmed up successfully');
+  } catch (e) {
+    console.warn('ZAI warm-up failed (will retry on first real call):', e);
+    zaiInstance = null;
+    zaiInitPromise = null;
+    warmedUp = false;
+  }
 }
 
 // Interface for evaluation results

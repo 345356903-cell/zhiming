@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { evaluateName } from '@/lib/llm';
+import { evaluateName, warmUpZAI } from '@/lib/llm';
 
 const FREE_LIMIT_PER_DAY = 5;
 const SHARE_BONUS = 2;
@@ -9,6 +9,9 @@ const STREAK_BONUS_MAX = 5;
 
 // In-memory result cache (30 min TTL) for deterministic results
 const resultCache = new Map<string, { data: any; expiresAt: number }>();
+
+// Fire-and-forget warm-up on module load
+warmUpZAI().catch(() => {});
 
 function getTodayStr(): string {
   const now = new Date();

@@ -405,3 +405,28 @@ Stage Summary:
 - API routes return 503 for pending errors instead of 500
 - Frontend shows user-friendly "service warming up" message instead of silently returning home
 - Robust error handling chain: SDK retry → API 503 → Frontend toast
+
+---
+Task ID: v1.1.3-bugfix2
+Agent: main
+Task: Fix persistent "PreconditionFailed: function is pending state" error after deployment
+
+Work Log:
+- Diagnosed root cause: previous retry logic was too weak (3 retries × 2s = only 6s total wait)
+- Cloud function cold starts can take 10-30+ seconds, so 2s delays were insufficient
+- Rewrote getZAI() with 5 retries and linear backoff (2s, 4s, 6s, 8s) totaling up to 20s
+- Added zaiInitPromise to deduplicate concurrent ZAI.create() calls
+- Rewrote callZAIWithRetry() with 6 attempts and exponential backoff (3s, 6s, 10s, 15s) totaling up to 34s
+- Key insight: don't reset zaiInstance on pending errors — the instance is valid, only the cloud function is still starting
+- Added warmUpZAI() export function for fire-and-forget pre-initialization
+- Added warmUpZAI().catch(() => {}) call at module load in both evaluate/route.ts and generate/route.ts
+- This triggers ZAI.create() as soon as the API routes are loaded, starting the cold-start process early
+- Tested evaluate API: returns full result successfully (HTTP 200)
+- All lint checks pass
+
+Stage Summary:
+- ZAI SDK now retries up to 6 times with up to 34s total wait (3s→6s→10s→15s backoff)
+- ZAI.create() retries up to 5 times with up to 20s total wait (2s→4s→6s→8s backoff)
+- Fire-and-forget warmUpZAI() on module load starts cloud function initialization early
+- Concurrent init calls deduplicated via zaiInitPromise
+- Tested and confirmed: API returns results successfully
