@@ -1,13 +1,26 @@
 import ZAI from 'z-ai-web-dev-sdk';
 import { calculateDeterministicScores, buildBaziContext, type WuxingElement } from './bazi-score';
 
-// Create a singleton ZAI instance with retry for "pending state" errors
+// ─── ZAI SDK Instance Management ──────────────────────────────────────
+// The cloud function can be in "pending state" after cold start.
+// Key insight: if a call fails with PreconditionFailed, the instance
+// may be stale — we must reset it so the next attempt gets a fresh one.
+
 let zaiInstance: ZAI | null = null;
 let zaiInitPromise: Promise<ZAI> | null = null;
 
+function resetZAI(): void {
+  zaiInstance = null;
+  zaiInitPromise = null;
+}
+
+function isPendingError(e: any): boolean {
+  const msg = e?.message || String(e);
+  return msg.includes('pending') || msg.includes('PreconditionFailed');
+}
+
 async function getZAI(): Promise<ZAI> {
   if (zaiInstance) return zaiInstance;
-  // Deduplicate concurrent init calls
   if (zaiInitPromise) return zaiInitPromise;
 
   zaiInitPromise = (async () => {
@@ -17,19 +30,17 @@ async function getZAI(): Promise<ZAI> {
         zaiInstance = instance;
         return instance;
       } catch (e: any) {
-        const msg = e?.message || String(e);
-        const isPending = msg.includes('pending') || msg.includes('PreconditionFailed');
-        if (isPending && attempt < 5) {
-          const delay = 2000 * attempt; // 2s, 4s, 6s, 8s
+        if (isPendingError(e) && attempt < 5) {
+          const delay = 2000 * attempt;
           console.warn(`ZAI.create() pending (attempt ${attempt}/5), retrying in ${delay}ms...`);
           await new Promise(r => setTimeout(r, delay));
         } else {
-          zaiInitPromise = null; // Allow retry on next call
+          resetZAI();
           throw e;
         }
       }
     }
-    zaiInitPromise = null;
+    resetZAI();
     throw new Error('ZAI.create() failed after 5 attempts');
   })();
 
@@ -37,23 +48,16 @@ async function getZAI(): Promise<ZAI> {
 }
 
 /**
- * Check if error is a "pending state" / PreconditionFailed error from z-ai SDK
- */
-function isPendingError(e: any): boolean {
-  const msg = e?.message || String(e);
-  return msg.includes('pending') || msg.includes('PreconditionFailed');
-}
-
-/**
- * Call ZAI chat completions with aggressive retry for "pending state" errors.
- * Cloud function cold starts can take 10-30s, so we use exponential backoff:
- * attempt 1 → wait 3s, attempt 2 → wait 6s, attempt 3 → wait 10s, attempt 4 → wait 15s
+ * Call ZAI chat completions with retry for "pending state" errors.
+ * On PreconditionFailed, we RESET the ZAI instance so the next retry
+ * gets a fresh ZAI.create() — the stale instance may be the root cause.
+ * Exponential backoff: 3s → 6s → 10s → 15s
  */
 async function callZAIWithRetry(
   messages: Array<{ role: string; content: string }>,
   maxRetries = 5
 ): Promise<any> {
-  const backoffDelays = [3000, 6000, 10000, 15000]; // delays between retries
+  const backoffDelays = [3000, 6000, 10000, 15000];
   let lastError: any;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -68,9 +72,10 @@ async function callZAIWithRetry(
       lastError = e;
       if (isPendingError(e) && attempt < maxRetries) {
         const delay = backoffDelays[Math.min(attempt, backoffDelays.length - 1)];
-        console.warn(`ZAI call pending (attempt ${attempt + 1}/${maxRetries + 1}), retrying in ${delay}ms...`);
+        console.warn(`ZAI call pending (attempt ${attempt + 1}/${maxRetries + 1}), resetting instance, retrying in ${delay}ms...`);
+        // Reset ZAI instance — the cloud function may have restarted
+        resetZAI();
         await new Promise(r => setTimeout(r, delay));
-        // Don't reset zaiInstance — the instance is valid, the cloud function just isn't ready
       } else {
         throw e;
       }
@@ -79,10 +84,7 @@ async function callZAIWithRetry(
   throw lastError;
 }
 
-/**
- * Pre-warm the ZAI instance on server startup.
- * Call this early so the cloud function starts initializing.
- */
+/** Pre-warm the ZAI instance on server startup */
 let warmedUp = false;
 export async function warmUpZAI(): Promise<void> {
   if (warmedUp) return;
@@ -92,8 +94,7 @@ export async function warmUpZAI(): Promise<void> {
     console.log('ZAI SDK warmed up successfully');
   } catch (e) {
     console.warn('ZAI warm-up failed (will retry on first real call):', e);
-    zaiInstance = null;
-    zaiInitPromise = null;
+    resetZAI();
     warmedUp = false;
   }
 }

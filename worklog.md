@@ -430,3 +430,38 @@ Stage Summary:
 - Fire-and-forget warmUpZAI() on module load starts cloud function initialization early
 - Concurrent init calls deduplicated via zaiInitPromise
 - Tested and confirmed: API returns results successfully
+
+---
+Task ID: 2
+Agent: main
+Task: v1.1.4 — Full test, cleanup, optimization, and PreconditionFailed bug fix for production release
+
+Work Log:
+- Read all source files to understand full codebase state
+- Identified PreconditionFailed bug root cause: callZAIWithRetry was NOT resetting ZAI instance on retry, so stale instance kept being reused
+- Fixed PreconditionFailed bug: Added resetZAI() function that clears both zaiInstance and zaiInitPromise. Now callZAIWithRetry calls resetZAI() before each retry so a fresh ZAI.create() is attempted
+- Fixed broken favicon: layout.tsx referenced /logo-v11.png which doesn't exist → changed to /logo-v8.png
+- Deleted 3 unused logo files: logo-v7.svg, oracle-logo.png, mingjian-logo.png
+- Deleted 4 unused component files: name-evaluation-form.tsx, evaluation-results.tsx, name-generation-form.tsx, generated-names.tsx
+- Deleted unused root API route: src/app/api/route.ts (Hello World placeholder)
+- Extracted shared usage-limit logic to new module: src/lib/usage-limit.ts (getTodayStr, getYesterdayStr, calculateStreak, calcLimits, ensureUsageRecord)
+- Refactored src/app/api/evaluate/route.ts — removed duplicated utility functions, now imports from usage-limit.ts
+- Refactored src/app/api/generate/route.ts — same dedup
+- Refactored src/app/api/usage/route.ts — same dedup
+- Ran lint: zero errors
+- Tested all API endpoints:
+  - GET /api/usage → 200, returns usage data correctly
+  - POST /api/bazi → 200, returns bazi calculation correctly
+  - POST /api/evaluate → 200, ZAI SDK call succeeds, returns full evaluation with deterministic scores
+  - POST /api/generate → 200, ZAI SDK call succeeds, returns 5 generated names with scores
+  - POST /api/usage (share) → 200, increments share count and limits correctly
+- Verified page renders correctly with title "知名 · ZhiMing — 鉴名识运，一字见乾坤"
+
+Stage Summary:
+- PreconditionFailed bug fixed with resetZAI() pattern — on each retry, stale instance is cleared and fresh ZAI.create() is called
+- 8 unused files deleted (3 logos, 4 components, 1 API route)
+- 1 broken reference fixed (favicon logo-v11.png → logo-v8.png)
+- Shared utility module created (usage-limit.ts) eliminating ~80 lines of duplicated code across 3 route files
+- All API endpoints tested and working
+- Lint passes with zero errors
+- Ready for production deployment
