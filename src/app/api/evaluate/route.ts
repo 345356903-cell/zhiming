@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { evaluateName, warmUpZAI } from '@/lib/llm';
+import { evaluateName } from '@/lib/llm';
 import { ensureUsageRecord, calcLimits } from '@/lib/usage-limit';
-
-// Fire-and-forget warm-up on module load
-warmUpZAI().catch(() => {});
 
 // In-memory result cache (30 min TTL) for deterministic results
 const resultCache = new Map<string, { data: any; expiresAt: number }>();
@@ -80,12 +77,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, data: result });
   } catch (error: any) {
     console.error('Evaluate API error:', error);
-    // Comprehensive detection: check error.message, error.Code, error.Message, stringified
     const errStr = error?.message || error?.Message || error?.Code || String(error);
-    const isPending = errStr.includes('PreconditionFailed') || errStr.includes('pending state') || errStr.includes('pending');
+    const isPending = errStr.includes('PreconditionFailed') || errStr.includes('pending state') || errStr.includes('412') || errStr.includes('pending');
+    if (isPending) {
+      return NextResponse.json(
+        { error: 'Service is warming up, please try again shortly', retryAfter: 10 },
+        { status: 503, headers: { 'Retry-After': '10' } }
+      );
+    }
     return NextResponse.json(
-      { error: isPending ? 'Service is warming up, please try again shortly' : 'Evaluation service error, please try again' },
-      { status: isPending ? 503 : 500 }
+      { error: 'Evaluation service error, please try again' },
+      { status: 500 }
     );
   }
 }

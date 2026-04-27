@@ -239,6 +239,8 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(false)
   const [showPaywall, setShowPaywall] = useState(false)
   const [showManual, setShowManual] = useState(false)
+  const [warmupReady, setWarmupReady] = useState(false)
+  const [warmupCountdown, setWarmupCountdown] = useState(0)
 
   const [nameInput, setNameInput] = useState('')
   const [birthYear, setBirthYear] = useState(2000)
@@ -267,6 +269,33 @@ export default function Home() {
   useEffect(() => {
     if (birthDay > daysInMonth) setBirthDay(daysInMonth)
   }, [daysInMonth, birthDay])
+
+  // Warmup ZAI on page load — call the warmup endpoint
+  useEffect(() => {
+    const warmup = async () => {
+      try {
+        const res = await fetch('/api/warmup')
+        if (res.ok) {
+          setWarmupReady(true)
+          return
+        }
+        // If 503, poll with countdown
+        setWarmupCountdown(10)
+        for (let i = 10; i > 0; i--) {
+          setWarmupCountdown(i)
+          await new Promise(r => setTimeout(r, 1000))
+        }
+        setWarmupCountdown(0)
+        // Try again
+        const res2 = await fetch('/api/warmup')
+        setWarmupReady(res2.ok)
+      } catch {
+        // Warmup failed silently — will retry on first real API call
+        setWarmupReady(false)
+      }
+    }
+    warmup()
+  }, [])
 
   useEffect(() => {
     setFingerprint(getOrCreateFingerprint())
@@ -341,12 +370,33 @@ export default function Home() {
     alert(t('linkCopied', lang))
   }, [evalResult, fingerprint, lang])
 
+  /**
+   * Fetch with auto-retry on 503 (service warming up).
+   * Shows countdown to user while waiting for retry.
+   */
+  const fetchWithRetry = async (url: string, options: RequestInit, maxRetries = 3): Promise<Response> => {
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const res = await fetch(url, options)
+      if (res.status !== 503) return res
+      if (attempt < maxRetries) {
+        const retryAfter = 8 + attempt * 4 // 8s, 12s, 16s
+        setWarmupCountdown(retryAfter)
+        for (let i = retryAfter; i > 0; i--) {
+          setWarmupCountdown(i)
+          await new Promise(r => setTimeout(r, 1000))
+        }
+        setWarmupCountdown(0)
+      }
+    }
+    return fetch(url, options) // final attempt
+  }
+
   const handleEvaluate = async () => {
     if (!nameInput.trim()) { setNameError(t('onlineNameRequired', lang)); return }
     setNameError(''); setServiceError('')
     setIsLoading(true); setView('evaluating')
     try {
-      const res = await fetch('/api/evaluate', {
+      const res = await fetchWithRetry('/api/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: nameInput.trim(), birthDate, bazi: baziData?.baziBrief || '', birthPlace, platform, fingerprint, lang }),
@@ -359,7 +409,7 @@ export default function Home() {
       setEvalResult(data.data || data)
       setView('eval-result')
     } catch { setServiceError(t('serviceRetry', lang)); setView('home') }
-    finally { setIsLoading(false); fetchUsage() }
+    finally { setIsLoading(false); fetchUsage(); setWarmupReady(true) }
   }
 
   const handleGenerate = async () => {
@@ -367,7 +417,7 @@ export default function Home() {
     setStyleError(''); setServiceError('')
     setIsLoading(true); setView('generating')
     try {
-      const res = await fetch('/api/generate', {
+      const res = await fetchWithRetry('/api/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ bazi: baziData?.baziBrief || '', birthPlace, platform, requirements: specialRequirements, lockedWords, fingerprint, lang }),
@@ -380,13 +430,13 @@ export default function Home() {
       setGenResult(data.data || data)
       setView('gen-result')
     } catch { setServiceError(t('serviceRetry', lang)); setView('home') }
-    finally { setIsLoading(false); fetchUsage() }
+    finally { setIsLoading(false); fetchUsage(); setWarmupReady(true) }
   }
 
   const handleNameSelect = useCallback(async (name: string) => {
     setSelectedName(name); setView('gen-eval-result'); setIsLoading(true)
     try {
-      const res = await fetch('/api/evaluate', {
+      const res = await fetchWithRetry('/api/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, birthDate, bazi: baziData?.baziBrief || '', birthPlace, platform, fingerprint, lang }),
@@ -396,7 +446,7 @@ export default function Home() {
         setEvalResult({ overallScore: 0, summary: t('lockedContent', lang), nameInterpretation: `${lang === 'zh' ? '你选择了' : 'You selected'} "${name}". ${t('lockedContent', lang)}`, ambiguityCheck: t('locked', lang), yiXueScore: 0, onlineUsageAnalysis: t('locked', lang), influencerLevel: 0, acceptanceLevel: 0, viralPotential: t('locked', lang), renameSuggestions: t('locked', lang) })
       } else { setEvalResult(data.data || data) }
     } catch { setView('home') }
-    finally { setIsLoading(false); fetchUsage() }
+    finally { setIsLoading(false); fetchUsage(); setWarmupReady(true) }
   }, [fingerprint, lang, birthDate, baziData, birthPlace, platform])
 
   const handleBack = useCallback(() => { setView('home'); setEvalResult(null); setGenResult(null); setSelectedName(null) }, [])
@@ -453,6 +503,39 @@ export default function Home() {
           </div>
         </div>
       </header>
+
+      {/* ═══════ Warmup Banner — shown while AI service is starting ═══════ */}
+      <AnimatePresence>
+        {!warmupReady && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.3 }}
+          >
+            <div
+              className="text-center py-2 px-4 text-[12px] font-medium flex items-center justify-center gap-2"
+              style={{
+                background: `${C.accent}12`,
+                color: C.accent,
+                borderBottom: `0.5px solid ${C.accent}20`,
+              }}
+            >
+              <Loader2 className="w-3 h-3 animate-spin" />
+              <span>
+                {warmupCountdown > 0
+                  ? (lang === 'zh'
+                    ? `AI服务启动中，请稍候 ${warmupCountdown}s...`
+                    : `AI service starting, please wait ${warmupCountdown}s...`)
+                  : (lang === 'zh'
+                    ? 'AI服务预热中...'
+                    : 'AI service warming up...')
+                }
+              </span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ═══════ Main Content ═══════ */}
       <main className="flex-1 relative z-10" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
@@ -928,10 +1011,16 @@ export default function Home() {
                   </div>
                   <div className="text-center">
                     <p className="text-[17px] font-semibold" style={{ color: C.text1 }}>
-                      {view === 'evaluating' ? t('analyzingVibes', lang) : t('generatingNamesLoading', lang)}
+                      {warmupCountdown > 0
+                        ? (lang === 'zh' ? `AI服务启动中 ${warmupCountdown}s` : `AI starting ${warmupCountdown}s`)
+                        : (view === 'evaluating' ? t('analyzingVibes', lang) : t('generatingNamesLoading', lang))
+                      }
                     </p>
                     <p className="text-[14px] mt-2 font-light" style={{ color: C.text2, lineHeight: 1.5 }}>
-                      {view === 'evaluating' ? t('analyzingSub', lang) : t('generatingSub', lang)}
+                      {warmupCountdown > 0
+                        ? (lang === 'zh' ? '首次使用需预热，请耐心等待...' : 'First use requires warmup, please wait...')
+                        : (view === 'evaluating' ? t('analyzingSub', lang) : t('generatingSub', lang))
+                      }
                     </p>
                   </div>
                 </div>

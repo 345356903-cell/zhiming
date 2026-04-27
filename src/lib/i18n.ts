@@ -38,6 +38,9 @@ export const translations = {
   lockWordsPlaceholder: { zh: '如：必须含"月"', en: 'e.g. must have "moon"' },
   styleRequired: { zh: '请填写风格要求', en: 'Style is required' },
   serviceRetry: { zh: '服务正在启动，请稍后重试', en: 'Service is warming up, please try again shortly' },
+  warmupStarting: { zh: 'AI服务启动中...', en: 'AI service starting...' },
+  warmupCountdown: { zh: 'AI服务启动中，请稍候 {countdown}s...', en: 'AI service starting, please wait {countdown}s...' },
+  warmupWaitHint: { zh: '首次使用需预热，请耐心等待...', en: 'First use requires warmup, please wait...' },
 
   // Submit
   analyzeVibe: { zh: '算一卦', en: 'Divine' },

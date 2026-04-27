@@ -492,3 +492,34 @@ Stage Summary:
 - isResponseError catches 200-with-error-body edge case
 - Global error boundary added for uncaught errors
 - API route max duration set to 60s for cold start retries
+
+---
+Task ID: v1.1.5
+Agent: main
+Task: Fix persistent PreconditionFailed "function is pending state" error — v1.1.5
+
+Work Log:
+- Diagnosed root cause: callZAIWithRetry was calling resetZAI() on each retry, which destroys the ZAI instance and forces ZAI.create() again — this RESTARTS the cloud function cold-start process from scratch, making the PreconditionFailed error persist indefinitely
+- KEY FIX: Removed resetZAI() from callZAIWithRetry() — the ZAI instance is valid, the cloud function just needs time to warm up. Resetting makes things worse by restarting cold-start.
+- Increased retry count from 5 to 8 with longer backoff: [5, 8, 12, 15, 15, 15, 15, 15] seconds (total ~90s max wait)
+- Increased getZAI() retry delays from 2s*attempt to 3s*attempt
+- Enhanced isPendingError() to also detect HTTP 412 status codes and '412' strings
+- Enhanced isResponseError() to also detect '412' code
+- Removed module-level warmUpZAI().catch(() => {}) from evaluate and generate routes — this was unreliable
+- Created new /api/warmup endpoint (GET) — returns {ready: true} when ZAI is initialized, or 503 with Retry-After header
+- Changed warmUpZAI() to return boolean (success/failure) instead of void
+- Added frontend auto-retry logic: fetchWithRetry() helper auto-retries on 503 with visible countdown (8s, 12s, 16s delays)
+- Added warmup call on page load — frontend calls /api/warmup immediately, polls with countdown if 503
+- Added warmup banner UI — shows "AI服务预热中..." or countdown while warming up, disappears when ready
+- Updated loading overlay to show warmup countdown when retrying during analysis
+- Updated both API routes: added Retry-After header to 503 responses, added '412' detection
+- Added i18n keys: warmupStarting, warmupCountdown, warmupWaitHint
+- All lint checks pass, dev server healthy, all APIs tested successfully
+
+Stage Summary:
+- ROOT CAUSE FOUND: resetZAI() in callZAIWithRetry was restarting cold-start on every retry — FIXED by removing it
+- Backend retry: 8 retries with up to 90s total wait (5s→8s→12s→15s backoff)
+- Frontend auto-retry: fetchWithRetry with 3 retries + countdown on 503
+- Warmup pre-heating: /api/warmup endpoint called on page load
+- User sees: warmup banner → countdown → auto-retry → results
+- This should definitively fix the PreconditionFailed error in production

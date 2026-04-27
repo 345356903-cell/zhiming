@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { generateNames, warmUpZAI } from '@/lib/llm';
+import { generateNames } from '@/lib/llm';
 import { ensureUsageRecord, calcLimits } from '@/lib/usage-limit';
-
-// Fire-and-forget warm-up on module load
-warmUpZAI().catch(() => {});
 
 export async function POST(request: NextRequest) {
   try {
@@ -48,10 +45,16 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error('Generate API error:', error);
     const errStr = error?.message || error?.Message || error?.Code || String(error);
-    const isPending = errStr.includes('PreconditionFailed') || errStr.includes('pending state') || errStr.includes('pending');
+    const isPending = errStr.includes('PreconditionFailed') || errStr.includes('pending state') || errStr.includes('412') || errStr.includes('pending');
+    if (isPending) {
+      return NextResponse.json(
+        { error: 'Service is warming up, please try again shortly', retryAfter: 10 },
+        { status: 503, headers: { 'Retry-After': '10' } }
+      );
+    }
     return NextResponse.json(
-      { error: isPending ? 'Service is warming up, please try again shortly' : 'Generation service error, please try again' },
-      { status: isPending ? 503 : 500 }
+      { error: 'Generation service error, please try again' },
+      { status: 500 }
     );
   }
 }
