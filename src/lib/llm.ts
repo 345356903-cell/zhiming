@@ -1,4 +1,5 @@
 import { calculateDeterministicScores, buildBaziContext, type WuxingElement } from './bazi-score';
+import { logger } from './logger';
 
 // ─── ZAI SDK Instance Management ──────────────────────────────────────
 // The cloud function can be in "pending state" after cold start.
@@ -69,16 +70,19 @@ async function getZAI(): Promise<any> {
 
   zaiInitPromise = (async () => {
     const ZAI = await getZAISdk();
-    for (let attempt = 1; attempt <= 5; attempt++) {
+    // Increased retries: 10 attempts instead of 5, max wait ~120s for cold start
+    for (let attempt = 1; attempt <= 10; attempt++) {
       try {
         const instance = await ZAI.create();
         zaiInstance = instance;
+        logger.log('ZAI.create() succeeded after', `${attempt} attempt(s)`);
         return instance;
       } catch (e: any) {
-        if (isPendingError(e) && attempt < 5) {
-          const delay = 3000 * attempt;
-          console.warn(`ZAI.create() pending (attempt ${attempt}/5), retrying in ${delay}ms...`);
-          await new Promise(r => setTimeout(r, delay));
+        if (isPendingError(e) && attempt < 10) {
+          // Longer backoff for cold starts: 3s → 5s → 7s → 10s → 12s → 15s → 15s → 15s → 15s → 15s
+          const delayMs = Math.min(15000, 3000 + (attempt - 1) * 2000);
+          logger.warn(`ZAI.create() pending (attempt ${attempt}/10), retrying in ${delayMs}ms...`);
+          await new Promise(r => setTimeout(r, delayMs));
         } else {
           resetZAI();
           throw e;
@@ -86,7 +90,7 @@ async function getZAI(): Promise<any> {
       }
     }
     resetZAI();
-    throw new Error('ZAI.create() failed after 5 attempts');
+    throw new Error('ZAI.create() failed after 10 attempts');
   })();
 
   return zaiInitPromise;
@@ -101,14 +105,14 @@ async function getZAI(): Promise<any> {
  * and force ZAI.create() again, restarting the cold-start cycle.
  *
  * Instead: keep the same instance, wait longer, and retry.
- * Backoff: 5s → 8s → 12s → 15s → 15s → 15s → 15s → 15s
- * Total max wait: ~90s across 8 retries (plenty for cold start)
+ * Backoff: 5s → 8s → 12s → 15s → 15s → 15s → 15s → 15s → 15s → 15s → 15s → 15s
+ * Total max wait: ~150s across 12 retries (covers most cold starts)
  */
 async function callZAIWithRetry(
   messages: Array<{ role: string; content: string }>,
-  maxRetries = 8
+  maxRetries = 12
 ): Promise<any> {
-  const backoffDelays = [5000, 8000, 12000, 15000, 15000, 15000, 15000, 15000];
+  const backoffDelays = [5000, 8000, 12000, 15000, 15000, 15000, 15000, 15000, 15000, 15000, 15000, 15000];
   let lastError: any;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -130,7 +134,7 @@ async function callZAIWithRetry(
       lastError = e;
       if (isPendingError(e) && attempt < maxRetries) {
         const delay = backoffDelays[Math.min(attempt, backoffDelays.length - 1)];
-        console.warn(`ZAI call pending (attempt ${attempt + 1}/${maxRetries + 1}), retrying in ${delay}ms...`);
+        logger.warn(`ZAI call pending (attempt ${attempt + 1}/${maxRetries + 1}), retrying in ${delay}ms...`);
         // DO NOT resetZAI() — the instance is valid, cloud function just needs time
         await new Promise(r => setTimeout(r, delay));
       } else {
@@ -148,10 +152,10 @@ export async function warmUpZAI(): Promise<boolean> {
   try {
     await getZAI();
     warmedUp = true;
-    console.log('ZAI SDK warmed up successfully');
+    logger.log('ZAI SDK warmed up successfully');
     return true;
   } catch (e) {
-    console.warn('ZAI warm-up failed (will retry on first real call):', e);
+    logger.warn('ZAI warm-up failed (will retry on first real call):', e);
     resetZAI();
     warmedUp = false;
     return false;
@@ -209,8 +213,8 @@ function parseWithFallback<T>(text: string, fallback: T, fieldName?: string): T 
     const parsed = JSON.parse(jsonStr);
     return parsed as T;
   } catch (e) {
-    console.error('Failed to parse LLM JSON response:', e);
-    console.error('Raw text:', text.substring(0, 500));
+    logger.error('Failed to parse LLM JSON response:', e);
+    logger.error('Raw text:', text.substring(0, 500));
     return fallback;
   }
 }
@@ -714,7 +718,7 @@ export async function evaluateName(params: {
 
     return parsed;
   } catch (error) {
-    console.error('LLM evaluation error:', error);
+    logger.error('LLM evaluation error:', error);
     // Return deterministic scores even on LLM failure
     return {
       ...defaultEvaluationResult,
@@ -837,7 +841,7 @@ export async function generateNames(params: {
 
     return parsed;
   } catch (error) {
-    console.error('LLM generation error:', error);
+    logger.error('LLM generation error:', error);
     return { ...defaultGenerationResult };
   }
 }

@@ -21,6 +21,8 @@ import {
 } from '@/components/ui/dialog'
 import ReactMarkdown from 'react-markdown'
 import { type Lang, t } from '@/lib/i18n'
+import { logger } from '@/lib/logger'
+import { fetchJSON, getErrorMessage } from '@/lib/api-client'
 
 // ===================== CONSTANTS =====================
 
@@ -177,15 +179,16 @@ function useBazi() {
     if (!birthDate) { setBaziData(null); return }
     setLoading(true)
     try {
-      const res = await fetch('/api/bazi', {
+      const data = await fetchJSON<{ success: boolean; data: BaziData }>('/api/bazi', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ birthDate, birthTime, calendarType, isLeapMonth }),
       })
-      const data = await res.json()
       if (data.success) setBaziData(data.data)
       else setBaziData(null)
-    } catch { setBaziData(null) }
+    } catch (err) {
+      logger.error('Bazi calculation failed:', getErrorMessage(err))
+      setBaziData(null)
+    }
     finally { setLoading(false) }
   }, [])
 
@@ -258,54 +261,87 @@ export default function Home() {
 
   const { baziData, loading: baziLoading, calculate: calculateBazi, reset: resetBazi } = useBazi()
 
+  const daysInMonth = useMemo(() => getDaysInMonth(birthYear, birthMonth), [birthYear, birthMonth])
+  const validBirthDay = Math.min(birthDay, daysInMonth)
+
   const birthDate = useMemo(() => {
     const m = String(birthMonth).padStart(2, '0')
-    const d = String(birthDay).padStart(2, '0')
+    const d = String(validBirthDay).padStart(2, '0')
     return `${birthYear}-${m}-${d}`
-  }, [birthYear, birthMonth, birthDay])
+  }, [birthYear, birthMonth, validBirthDay])
 
-  const daysInMonth = useMemo(() => getDaysInMonth(birthYear, birthMonth), [birthYear, birthMonth])
-
-  useEffect(() => {
-    if (birthDay > daysInMonth) setBirthDay(daysInMonth)
-  }, [daysInMonth, birthDay])
-
-  // Warmup ZAI on page load — call the warmup endpoint
+  // Warmup ZAI on page load — call the warmup endpoint with extended retries
   useEffect(() => {
     const warmup = async () => {
-      try {
-        const res = await fetch('/api/warmup')
-        if (res.ok) {
-          setWarmupReady(true)
-          return
+      let retries = 0;
+      const maxRetries = 5;
+
+      while (retries < maxRetries) {
+        try {
+          const res = await fetch('/api/warmup')
+          if (res.ok) {
+            setWarmupReady(true)
+            logger.log('ZAI warmup succeeded');
+            return
+          }
+          // If 503, wait and retry
+          const retryAfter = parseInt(res.headers.get('Retry-After') || '15');
+          setWarmupCountdown(retryAfter)
+          for (let i = retryAfter; i > 0; i--) {
+            setWarmupCountdown(i)
+            await new Promise(r => setTimeout(r, 1000))
+          }
+          setWarmupCountdown(0)
+          retries++
+        } catch (err) {
+          logger.warn('Warmup fetch error, retrying...', getErrorMessage(err));
+          retries++
+          setWarmupCountdown(5)
+          await new Promise(r => setTimeout(r, 5000))
         }
-        // If 503, poll with countdown
-        setWarmupCountdown(10)
-        for (let i = 10; i > 0; i--) {
-          setWarmupCountdown(i)
-          await new Promise(r => setTimeout(r, 1000))
-        }
-        setWarmupCountdown(0)
-        // Try again
-        const res2 = await fetch('/api/warmup')
-        setWarmupReady(res2.ok)
-      } catch {
-        // Warmup failed silently — will retry on first real API call
-        setWarmupReady(false)
       }
+      // After all retries failed, continue anyway — will retry on first API call
+      logger.warn('ZAI warmup failed after', maxRetries, 'attempts, will retry on first API call');
+      setWarmupReady(false)
     }
     warmup()
   }, [])
 
+  // Initialize on mount with current date defaults
   useEffect(() => {
-    setFingerprint(getOrCreateFingerprint())
-    setLang(getInitialLang())
-    const now = new Date()
-    setBirthYear(now.getFullYear())
-    setBirthMonth(now.getMonth() + 1)
-    setBirthDay(now.getDate())
+    const raf = window.requestAnimationFrame(() => {
+      setFingerprint(getOrCreateFingerprint())
+      setLang(getInitialLang())
+      const now = new Date()
+      setBirthYear(now.getFullYear())
+      setBirthMonth(now.getMonth() + 1)
+      setBirthDay(now.getDate())
+    })
+
+    return () => window.cancelAnimationFrame(raf)
   }, [])
-  useEffect(() => { if (fingerprint) fetchUsage() }, [fingerprint])
+
+  const fetchUsage = useCallback(async () => {
+    try {
+      const d = await fetchJSON<UsageState>(`/api/usage?fingerprint=${fingerprint}`)
+      setUsage({
+        evaluateUsed: d.evaluateUsed, generateUsed: d.generateUsed,
+        evaluateCount: d.evaluateCount, generateCount: d.generateCount,
+        evalLimit: d.evalLimit || 5, genLimit: d.genLimit || 5, shareCount: d.shareCount || 0,
+        streak: d.streak || 0, streakBonus: d.streakBonus || 0, secondsUntilReset: d.secondsUntilReset || 0,
+      })
+    } catch (err) {
+      logger.error('Failed to fetch usage:', getErrorMessage(err))
+    }
+  }, [fingerprint])
+
+  useEffect(() => {
+    if (!fingerprint) return
+    const raf = window.requestAnimationFrame(() => {
+      fetchUsage()
+    })
+    return () => window.cancelAnimationFrame(raf)
+  }, [fingerprint, fetchUsage])
 
   useEffect(() => {
     if (birthDate) {
@@ -324,21 +360,6 @@ export default function Home() {
     })
   }, [])
 
-  const fetchUsage = async () => {
-    try {
-      const res = await fetch(`/api/usage?fingerprint=${fingerprint}`)
-      if (res.ok) {
-        const d = await res.json()
-        setUsage({
-          evaluateUsed: d.evaluateUsed, generateUsed: d.generateUsed,
-          evaluateCount: d.evaluateCount, generateCount: d.generateCount,
-          evalLimit: d.evalLimit || 5, genLimit: d.genLimit || 5, shareCount: d.shareCount || 0,
-          streak: d.streak || 0, streakBonus: d.streakBonus || 0, secondsUntilReset: d.secondsUntilReset || 0,
-        })
-      }
-    } catch {}
-  }
-
   const handleShare = useCallback(async () => {
     const score = evalResult?.overallScore || '??'
     const name = evalResult?.name || nameInput || '??'
@@ -350,23 +371,21 @@ export default function Home() {
       await navigator.clipboard.writeText(`${text} ${url}`).catch(() => {})
     }
     try {
-      const res = await fetch('/api/usage', {
+      const d = await fetchJSON<any>('/api/usage', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fingerprint }),
       })
-      if (res.ok) {
-        const d = await res.json()
-        setUsage(prev => ({
-          ...prev,
-          shareCount: d.shareCount ?? prev.shareCount,
-          evalLimit: d.evalLimit ?? prev.evalLimit,
-          genLimit: d.genLimit ?? prev.genLimit,
-          evaluateUsed: d.evaluateUsed ?? prev.evaluateUsed,
-          generateUsed: d.generateUsed ?? prev.generateUsed,
-        }))
-      }
-    } catch {}
+      setUsage(prev => ({
+        ...prev,
+        shareCount: d.shareCount ?? prev.shareCount,
+        evalLimit: d.evalLimit ?? prev.evalLimit,
+        genLimit: d.genLimit ?? prev.genLimit,
+        evaluateUsed: d.evaluateUsed ?? prev.evaluateUsed,
+        generateUsed: d.generateUsed ?? prev.generateUsed,
+      }))
+    } catch (err) {
+      logger.error('Failed to record share:', getErrorMessage(err))
+    }
     alert(t('linkCopied', lang))
   }, [evalResult, fingerprint, lang])
 
@@ -374,12 +393,16 @@ export default function Home() {
    * Fetch with auto-retry on 503 (service warming up).
    * Shows countdown to user while waiting for retry.
    */
-  const fetchWithRetry = async (url: string, options: RequestInit, maxRetries = 3): Promise<Response> => {
+  const fetchWithRetry = async (url: string, options: RequestInit, maxRetries = 6): Promise<Response> => {
+    let lastRes: Response | null = null;
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const res = await fetch(url, options)
+      lastRes = res;
       if (res.status !== 503) return res
       if (attempt < maxRetries) {
-        const retryAfter = 8 + attempt * 4 // 8s, 12s, 16s
+        // Parse Retry-After header (in seconds), default to 15s if not provided
+        const retryAfter = Math.max(8, parseInt(res.headers.get('Retry-After') || '15'));
+        logger.log(`API returned 503, waiting ${retryAfter}s before retry ${attempt + 1}/${maxRetries}`);
         setWarmupCountdown(retryAfter)
         for (let i = retryAfter; i > 0; i--) {
           setWarmupCountdown(i)
@@ -388,7 +411,7 @@ export default function Home() {
         setWarmupCountdown(0)
       }
     }
-    return fetch(url, options) // final attempt
+    return lastRes || new Response('Service unavailable', { status: 503 })
   }
 
   const handleEvaluate = async () => {
@@ -402,13 +425,39 @@ export default function Home() {
         body: JSON.stringify({ name: nameInput.trim(), birthDate, bazi: baziData?.baziBrief || '', birthPlace, platform, fingerprint, lang }),
       })
       if (res.status === 429) { setShowPaywall(true); setView('home'); return }
+      if (res.status === 503) {
+        // Service still warming up after retries — wait and retry once more
+        logger.log('Still warming up, attempting one more time...');
+        setWarmupCountdown(15)
+        for (let i = 15; i > 0; i--) {
+          setWarmupCountdown(i)
+          await new Promise(r => setTimeout(r, 1000))
+        }
+        setWarmupCountdown(0)
+        // One final attempt
+        const finalRes = await fetch('/api/evaluate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: nameInput.trim(), birthDate, bazi: baziData?.baziBrief || '', birthPlace, platform, fingerprint, lang }),
+        })
+        if (finalRes.ok) {
+          const data = await finalRes.json()
+          setEvalResult(data.data || data)
+          setView('eval-result')
+          return
+        }
+      }
       if (!res.ok) {
         setServiceError(t('serviceRetry', lang)); setView('home'); return
       }
       const data = await res.json()
       setEvalResult(data.data || data)
       setView('eval-result')
-    } catch { setServiceError(t('serviceRetry', lang)); setView('home') }
+    } catch (err) {
+      logger.error('Evaluation failed:', getErrorMessage(err))
+      setServiceError(t('serviceRetry', lang))
+      setView('home')
+    }
     finally { setIsLoading(false); fetchUsage(); setWarmupReady(true) }
   }
 
@@ -423,13 +472,39 @@ export default function Home() {
         body: JSON.stringify({ bazi: baziData?.baziBrief || '', birthPlace, platform, requirements: specialRequirements, lockedWords, fingerprint, lang }),
       })
       if (res.status === 429) { setShowPaywall(true); setView('home'); return }
+      if (res.status === 503) {
+        // Service still warming up after retries — wait and retry once more
+        logger.log('Still warming up, attempting one more time...');
+        setWarmupCountdown(15)
+        for (let i = 15; i > 0; i--) {
+          setWarmupCountdown(i)
+          await new Promise(r => setTimeout(r, 1000))
+        }
+        setWarmupCountdown(0)
+        // One final attempt
+        const finalRes = await fetch('/api/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bazi: baziData?.baziBrief || '', birthPlace, platform, requirements: specialRequirements, lockedWords, fingerprint, lang }),
+        })
+        if (finalRes.ok) {
+          const data = await finalRes.json()
+          setGenResult(data.data || data)
+          setView('gen-result')
+          return
+        }
+      }
       if (!res.ok) {
         setServiceError(t('serviceRetry', lang)); setView('home'); return
       }
       const data = await res.json()
       setGenResult(data.data || data)
       setView('gen-result')
-    } catch { setServiceError(t('serviceRetry', lang)); setView('home') }
+    } catch (err) {
+      logger.error('Generation failed:', getErrorMessage(err))
+      setServiceError(t('serviceRetry', lang))
+      setView('home')
+    }
     finally { setIsLoading(false); fetchUsage(); setWarmupReady(true) }
   }
 
@@ -441,11 +516,22 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, birthDate, bazi: baziData?.baziBrief || '', birthPlace, platform, fingerprint, lang }),
       })
+      if (!res.ok) {
+        logger.error(`Evaluation returned status ${res.status}`)
+        if (res.status === 429) {
+          setEvalResult({ overallScore: 0, summary: t('lockedContent', lang), nameInterpretation: `${lang === 'zh' ? '你选择了' : 'You selected'} "${name}". ${t('lockedContent', lang)}`, ambiguityCheck: t('locked', lang), yiXueScore: 0, onlineUsageAnalysis: t('locked', lang), influencerLevel: 0, acceptanceLevel: 0, viralPotential: t('locked', lang), renameSuggestions: t('locked', lang) })
+        } else {
+          setView('home')
+          logger.error('Failed to evaluate selected name')
+        }
+        return
+      }
       const data = await res.json()
-      if (res.status === 429) {
-        setEvalResult({ overallScore: 0, summary: t('lockedContent', lang), nameInterpretation: `${lang === 'zh' ? '你选择了' : 'You selected'} "${name}". ${t('lockedContent', lang)}`, ambiguityCheck: t('locked', lang), yiXueScore: 0, onlineUsageAnalysis: t('locked', lang), influencerLevel: 0, acceptanceLevel: 0, viralPotential: t('locked', lang), renameSuggestions: t('locked', lang) })
-      } else { setEvalResult(data.data || data) }
-    } catch { setView('home') }
+      setEvalResult(data.data || data)
+    } catch (err) {
+      logger.error('Failed to evaluate selected name:', getErrorMessage(err))
+      setView('home')
+    }
     finally { setIsLoading(false); fetchUsage(); setWarmupReady(true) }
   }, [fingerprint, lang, birthDate, baziData, birthPlace, platform])
 
@@ -710,7 +796,7 @@ export default function Home() {
                               ))}
                             </SelectContent>
                           </Select>
-                          <Select value={String(birthDay)} onValueChange={(v) => setBirthDay(Number(v))}>
+                          <Select value={String(validBirthDay)} onValueChange={(v) => setBirthDay(Number(v))}>
                             <SelectTrigger
                               className="h-[48px] rounded-[16px] text-[15px] border-0"
                               style={inputStyle}

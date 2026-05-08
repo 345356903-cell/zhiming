@@ -7,13 +7,19 @@ export const STREAK_BONUS_MAX = 5;
 
 export function getTodayStr(): string {
   const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const utcYear = now.getUTCFullYear();
+  const utcMonth = String(now.getUTCMonth() + 1).padStart(2, '0');
+  const utcDate = String(now.getUTCDate()).padStart(2, '0');
+  return `${utcYear}-${utcMonth}-${utcDate}`;
 }
 
 export function getYesterdayStr(): string {
   const d = new Date();
-  d.setDate(d.getDate() - 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  d.setUTCDate(d.getUTCDate() - 1);
+  const utcYear = d.getUTCFullYear();
+  const utcMonth = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const utcDate = String(d.getUTCDate()).padStart(2, '0');
+  return `${utcYear}-${utcMonth}-${utcDate}`;
 }
 
 export function calculateStreak(lastVisitDate: string, currentStreak: number, today: string): number {

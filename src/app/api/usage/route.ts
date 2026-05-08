@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { logger } from '@/lib/logger';
 import { ensureUsageRecord, calcLimits, FREE_LIMIT_PER_DAY, SHARE_BONUS, MAX_SHARE_BONUS } from '@/lib/usage-limit';
 
 export async function GET(request: NextRequest) {
@@ -38,7 +39,7 @@ export async function GET(request: NextRequest) {
       secondsUntilReset,
     });
   } catch (error) {
-    console.error('Usage API error:', error);
+    logger.error('Usage API error:', error);
     return NextResponse.json({ error: 'Failed to query usage' }, { status: 500 });
   }
 }
@@ -76,7 +77,7 @@ export async function POST(request: NextRequest) {
       generateUsed: updated.generateCount >= genLimit,
     });
   } catch (error) {
-    console.error('Usage share API error:', error);
+    logger.error('Usage share API error:', error);
     return NextResponse.json({ error: 'Failed to record share' }, { status: 500 });
   }
 }

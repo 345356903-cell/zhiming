@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Solar, Lunar } from 'lunar-javascript';
+import { logger } from '@/lib/logger';
 
 export async function POST(request: NextRequest) {
   try {
@@ -119,7 +120,7 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error('Bazi API error:', error);
+    logger.error('Bazi API error:', error);
     return NextResponse.json(
       { error: '八字计算失败，请检查日期格式' },
       { status: 500 }

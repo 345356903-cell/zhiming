@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { logger } from '@/lib/logger';
 import { generateNames } from '@/lib/llm';
 import { ensureUsageRecord, calcLimits } from '@/lib/usage-limit';
 
@@ -43,13 +44,13 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, data: result });
   } catch (error: any) {
-    console.error('Generate API error:', error);
+    logger.error('Generate API error:', error);
     const errStr = error?.message || error?.Message || error?.Code || String(error);
     const isPending = errStr.includes('PreconditionFailed') || errStr.includes('pending state') || errStr.includes('412') || errStr.includes('pending');
     if (isPending) {
       return NextResponse.json(
-        { error: 'Service is warming up, please try again shortly', retryAfter: 10 },
-        { status: 503, headers: { 'Retry-After': '10' } }
+        { error: 'Service is warming up, please try again shortly', retryAfter: 30 },
+        { status: 503, headers: { 'Retry-After': '30' } }
       );
     }
     return NextResponse.json(
