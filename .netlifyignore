@@ -1,0 +1,15 @@
+.git
+.next
+.vscode
+.zscripts
+agent-ctx
+download
+examples
+mini-services
+node_modules
+skills
+upload
+build.log
+server.log
+worklog.md
+worklog-update.md
